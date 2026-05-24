@@ -1,6 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { LogOut, Flame, Beef, Wheat, Droplet } from 'lucide-react';
+import { toast } from 'sonner';
 
 type GoalsForm = {
   calorie_goal: string;
@@ -14,11 +27,30 @@ const FIELDS: {
   label: string;
   unit: string;
   placeholder: string;
+  icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { key: 'calorie_goal', label: 'Calories per day', unit: 'kcal', placeholder: '2000' },
-  { key: 'protein_goal', label: 'Protein per day', unit: 'grams', placeholder: '150' },
-  { key: 'carbs_goal', label: 'Carbs per day', unit: 'grams', placeholder: '250' },
-  { key: 'fat_goal', label: 'Fat per day', unit: 'grams', placeholder: '70' },
+  {
+    key: 'calorie_goal',
+    label: 'Calories',
+    unit: 'kcal',
+    placeholder: '2000',
+    icon: Flame,
+  },
+  {
+    key: 'protein_goal',
+    label: 'Protein',
+    unit: 'grams',
+    placeholder: '150',
+    icon: Beef,
+  },
+  {
+    key: 'carbs_goal',
+    label: 'Carbs',
+    unit: 'grams',
+    placeholder: '250',
+    icon: Wheat,
+  },
+  { key: 'fat_goal', label: 'Fat', unit: 'grams', placeholder: '70', icon: Droplet },
 ];
 
 export default function SettingsPage() {
@@ -30,8 +62,6 @@ export default function SettingsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -58,7 +88,6 @@ export default function SettingsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    setError(null);
     try {
       const res = await fetch('/api/goals', {
         method: 'PUT',
@@ -74,9 +103,9 @@ export default function SettingsPage() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to save');
       }
-      setSavedAt(new Date());
+      toast.success('Goals saved');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save');
+      toast.error(e instanceof Error ? e.message : 'Failed to save');
     } finally {
       setSaving(false);
     }
@@ -88,67 +117,84 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="px-4 py-6 pb-24">
-      <h1 className="text-2xl font-bold mb-1">Daily Goals</h1>
-      <p className="text-sm text-zinc-500 mb-6">
-        Set your daily targets for each macro.
-      </p>
-
-      {loading ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
-      ) : (
-        <form onSubmit={save} className="space-y-4">
-          {FIELDS.map((f) => (
-            <div key={f.key}>
-              <label className="block text-sm font-medium mb-1.5">
-                {f.label}
-              </label>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                value={form[f.key]}
-                onChange={(e) =>
-                  setForm({ ...form, [f.key]: e.target.value })
-                }
-                className="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-lg focus:border-zinc-900 focus:outline-none"
-                placeholder={f.placeholder}
-              />
-              <p className="text-xs text-zinc-500 mt-1">{f.unit}</p>
-            </div>
-          ))}
-
-          {error && <p className="text-sm text-red-600">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full rounded-xl bg-zinc-900 text-white py-3 font-medium disabled:opacity-50"
-          >
-            {saving ? 'Saving…' : 'Save goals'}
-          </button>
-
-          {savedAt && !saving && (
-            <p className="text-sm text-emerald-600 text-center">
-              Saved {savedAt.toLocaleTimeString()}
-            </p>
-          )}
-        </form>
-      )}
-
-      <div className="mt-10 pt-6 border-t border-zinc-200">
-        <h2 className="text-sm font-medium text-zinc-500 mb-3">Account</h2>
-        <button
-          onClick={logout}
-          className="w-full rounded-xl border border-zinc-200 py-3 text-sm font-medium text-zinc-700"
-        >
-          Sign out
-        </button>
-        <p className="text-xs text-zinc-400 mt-3 leading-relaxed">
-          To change your password, update the <code>APP_PASSWORD</code> env var
-          in your Vercel project settings and redeploy.
+    <div className="px-4 py-6 pb-24 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Goals</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Set your daily targets for each macro.
         </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Daily targets</CardTitle>
+          <CardDescription>
+            Used to calculate "remaining" on the Today page.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
+          ) : (
+            <form onSubmit={save} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {FIELDS.map((f) => {
+                  const Icon = f.icon;
+                  return (
+                    <div key={f.key} className="space-y-1.5">
+                      <Label
+                        htmlFor={f.key}
+                        className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground"
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {f.label}
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id={f.key}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form[f.key]}
+                          onChange={(e) =>
+                            setForm({ ...form, [f.key]: e.target.value })
+                          }
+                          placeholder={f.placeholder}
+                          className="pr-12 text-lg font-medium"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
+                          {f.unit}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <Button type="submit" disabled={saving} className="w-full">
+                {saving ? 'Saving…' : 'Save goals'}
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Account</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Button variant="outline" onClick={logout} className="w-full">
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </Button>
+          <Separator />
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            To change your password, update the{' '}
+            <code className="font-mono text-foreground">APP_PASSWORD</code> env
+            var in Vercel and redeploy.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   );
 }

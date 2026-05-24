@@ -13,14 +13,25 @@ import {
 } from 'recharts';
 import { format, parseISO } from 'date-fns';
 import type { Measurement } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const FIELDS = [
-  { key: 'chest_cm', label: 'Chest', color: '#3b82f6' },
-  { key: 'belly_cm', label: 'Belly', color: '#ef4444' },
-  { key: 'right_arm_cm', label: 'Right arm', color: '#10b981' },
-  { key: 'left_arm_cm', label: 'Left arm', color: '#14b8a6' },
-  { key: 'right_leg_cm', label: 'Right leg', color: '#f59e0b' },
-  { key: 'left_leg_cm', label: 'Left leg', color: '#d97706' },
+  { key: 'chest_cm', label: 'Chest', color: 'var(--chart-2)' },
+  { key: 'belly_cm', label: 'Belly', color: 'var(--chart-4)' },
+  { key: 'right_arm_cm', label: 'Right arm', color: 'var(--chart-1)' },
+  { key: 'left_arm_cm', label: 'Left arm', color: 'var(--chart-5)' },
+  { key: 'right_leg_cm', label: 'Right leg', color: 'var(--chart-3)' },
+  { key: 'left_leg_cm', label: 'Left leg', color: 'oklch(0.55 0.18 320)' },
 ] as const;
 
 type FieldKey = (typeof FIELDS)[number]['key'];
@@ -33,7 +44,6 @@ export default function MeasurementsPage() {
   ) as Record<FieldKey, string>;
   const [values, setValues] = useState<Record<FieldKey, string>>(initial);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
     const r = await fetch('/api/measurements');
@@ -48,7 +58,6 @@ export default function MeasurementsPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    setError(null);
     try {
       const payload: Record<string, number | string | null> = {
         measured_on: date,
@@ -76,9 +85,10 @@ export default function MeasurementsPage() {
         throw new Error(data.error || 'Failed');
       }
       setValues(initial);
+      toast.success('Measurement saved');
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed');
+      toast.error(e instanceof Error ? e.message : 'Failed');
     } finally {
       setSaving(false);
     }
@@ -86,6 +96,7 @@ export default function MeasurementsPage() {
 
   async function del(id: number) {
     await fetch(`/api/measurements/${id}`, { method: 'DELETE' });
+    toast.success('Entry removed');
     await refresh();
   }
 
@@ -101,126 +112,138 @@ export default function MeasurementsPage() {
   }));
 
   return (
-    <div className="px-4 py-6">
-      <h1 className="text-2xl font-bold mb-1">Body Measurements</h1>
-      <p className="text-sm text-zinc-500 mb-5">
-        Track chest, belly, and right/left arms + legs in cm.
-      </p>
+    <div className="px-4 py-6 pb-24 space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Body</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Track chest, belly, and right/left arms + legs in cm.
+        </p>
+      </div>
 
       {chartData.length >= 2 && (
-        <div className="bg-white rounded-2xl p-4 border border-zinc-100 mb-6">
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart
-              data={chartData}
-              margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 11, fill: '#a1a1aa' }}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: '#a1a1aa' }}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              {FIELDS.map((f) => (
-                <Line
-                  key={f.key}
-                  type="monotone"
-                  dataKey={f.key}
-                  name={f.label}
-                  stroke={f.color}
-                  strokeWidth={2}
-                  connectNulls
-                  dot={{ r: 3, fill: f.color }}
+        <Card>
+          <CardContent className="p-4">
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart
+                data={chartData}
+                margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  tickLine={false}
+                  axisLine={false}
                 />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: 'var(--popover)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {FIELDS.map((f) => (
+                  <Line
+                    key={f.key}
+                    type="monotone"
+                    dataKey={f.key}
+                    name={f.label}
+                    stroke={f.color}
+                    strokeWidth={2}
+                    connectNulls
+                    dot={{ r: 3, fill: f.color }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       )}
 
-      <form
-        onSubmit={submit}
-        className="bg-white rounded-2xl p-4 border border-zinc-100 mb-6 space-y-3"
-      >
-        <h2 className="font-medium">New measurement</h2>
-        <div>
-          <label className="block text-xs text-zinc-500 mb-1">Date</label>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 focus:border-zinc-900 focus:outline-none"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {FIELDS.map((f) => (
-            <div key={f.key}>
-              <label className="block text-xs text-zinc-500 mb-1">
-                {f.label} (cm)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                inputMode="decimal"
-                value={values[f.key]}
-                onChange={(e) =>
-                  setValues((v) => ({ ...v, [f.key]: e.target.value }))
-                }
-                className="w-full rounded-lg border border-zinc-200 px-3 py-2 focus:border-zinc-900 focus:outline-none"
-                placeholder="—"
+      <Card>
+        <CardHeader>
+          <CardTitle>New measurement</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="date">Date</Label>
+              <Input
+                id="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
               />
             </div>
-          ))}
-        </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full rounded-lg bg-zinc-900 text-white py-2.5 font-medium disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Add measurement'}
-        </button>
-      </form>
+            <div className="grid grid-cols-2 gap-3">
+              {FIELDS.map((f) => (
+                <div key={f.key} className="space-y-1.5">
+                  <Label htmlFor={f.key}>{f.label} (cm)</Label>
+                  <Input
+                    id={f.key}
+                    type="number"
+                    step="0.1"
+                    inputMode="decimal"
+                    value={values[f.key]}
+                    onChange={(e) =>
+                      setValues((v) => ({ ...v, [f.key]: e.target.value }))
+                    }
+                    placeholder="—"
+                  />
+                </div>
+              ))}
+            </div>
+            <Button type="submit" disabled={saving} className="w-full">
+              {saving ? 'Saving…' : 'Add measurement'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       {rows.length > 0 && (
         <div className="space-y-2">
-          <h2 className="text-sm font-medium text-zinc-500 px-1">History</h2>
+          <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide px-1">
+            History
+          </h2>
           {[...rows].reverse().map((r) => (
-            <div
-              key={r.id}
-              className="bg-white rounded-xl px-4 py-3 border border-zinc-100"
-            >
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-sm font-medium">
-                  {format(parseISO(r.measured_on), 'EEE, MMM d, yyyy')}
-                </p>
-                <button
-                  onClick={() => del(r.id)}
-                  className="text-xs text-zinc-400 hover:text-red-500 px-2 py-1"
-                  aria-label="Delete"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="text-xs text-zinc-500 flex flex-wrap gap-x-3 gap-y-1">
-                {FIELDS.map(
-                  (f) =>
-                    r[f.key] != null && (
-                      <span key={f.key}>
-                        <span className="text-zinc-400">{f.label}:</span>{' '}
-                        {Number(r[f.key]).toFixed(1)}cm
-                      </span>
-                    )
-                )}
-              </div>
-            </div>
+            <Card key={r.id}>
+              <CardContent className="px-4 py-3">
+                <div className="flex items-center justify-between mb-1">
+                  <p className="text-sm font-medium">
+                    {format(parseISO(r.measured_on), 'EEE, MMM d, yyyy')}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => del(r.id)}
+                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
+                  {FIELDS.map(
+                    (f) =>
+                      r[f.key] != null && (
+                        <span key={f.key} className="tabular-nums">
+                          <span className="text-muted-foreground/70">
+                            {f.label}:
+                          </span>{' '}
+                          {Number(r[f.key]).toFixed(1)}cm
+                        </span>
+                      )
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}

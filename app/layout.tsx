@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import BottomNav from './components/BottomNav';
+import { Geist } from 'next/font/google';
+import { cn } from '@/lib/utils';
+import { Toaster } from '@/components/ui/sonner';
+
+const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
   title: 'Food Tracker',
@@ -24,10 +29,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="h-full">
-      <body className="min-h-full bg-zinc-50 text-zinc-900 antialiased">
+    <html lang="en" className={cn('h-full', 'font-sans', geist.variable)}>
+      <body className="min-h-full">
         <main className="mx-auto max-w-2xl pb-24">{children}</main>
         <BottomNav />
+        <Toaster richColors closeButton position="top-center" />
       </body>
     </html>
   );

@@ -1,6 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { UtensilsCrossed } from 'lucide-react';
 
 export default function LoginPage() {
   const [password, setPassword] = useState('');
@@ -32,35 +43,41 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <form
-        onSubmit={onSubmit}
-        className="w-full max-w-sm bg-white rounded-2xl border border-zinc-100 p-6 space-y-4"
-      >
-        <div>
-          <div className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xl font-bold mb-3">
-            F
+    <div className="min-h-screen flex items-center justify-center px-4 py-12">
+      <Card className="w-full max-w-sm">
+        <CardHeader className="space-y-3">
+          <div className="h-12 w-12 rounded-xl bg-foreground text-background flex items-center justify-center">
+            <UtensilsCrossed className="h-6 w-6" strokeWidth={2.25} />
           </div>
-          <h1 className="text-xl font-bold">Food Tracker</h1>
-          <p className="text-sm text-zinc-500 mt-1">Enter your password to continue.</p>
-        </div>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoFocus
-          placeholder="Password"
-          className="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 focus:border-zinc-900 focus:outline-none"
-        />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={!password.trim() || submitting}
-          className="w-full rounded-xl bg-zinc-900 text-white py-3 font-medium disabled:opacity-50"
-        >
-          {submitting ? 'Checking…' : 'Sign in'}
-        </button>
-      </form>
+          <div>
+            <CardTitle>Food Tracker</CardTitle>
+            <CardDescription>Enter your password to continue.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoFocus
+                placeholder="••••••••"
+              />
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button
+              type="submit"
+              disabled={!password.trim() || submitting}
+              className="w-full"
+            >
+              {submitting ? 'Checking…' : 'Sign in'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
