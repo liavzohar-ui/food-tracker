@@ -14,6 +14,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { LogOut, Flame, Beef, Wheat, Droplet } from 'lucide-react';
 import { toast } from 'sonner';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 type GoalsForm = {
   calorie_goal: string;
@@ -129,7 +130,7 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>Daily targets</CardTitle>
           <CardDescription>
-            Used to calculate "remaining" on the Today page.
+            Used to calculate &quot;remaining&quot; on the Today page.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -175,6 +176,18 @@ export default function SettingsPage() {
               </Button>
             </form>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Appearance</CardTitle>
+          <CardDescription>
+            Pick light, dark, or follow your phone&apos;s setting.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ThemeToggle />
         </CardContent>
       </Card>
 

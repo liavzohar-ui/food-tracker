@@ -16,21 +16,34 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import {
   Camera,
   Send,
   Loader2,
   Pencil,
   Trash2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   X,
+  CalendarDays,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { format, parseISO, isToday, isYesterday, addDays, subDays } from 'date-fns';
 
 type TodayState = {
+  today: string;
   meals: Meal[];
   totals: Totals;
   goals: Goals;
+  weekly_avg: Totals;
+  weekly_days_logged: number;
 };
 
 type EditState = {
@@ -68,25 +81,63 @@ function defaultMealType(): MealType {
   return 'snack';
 }
 
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function fmtDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateLabel(dateStr: string): string {
+  const d = parseISO(dateStr);
+  if (isToday(d)) return 'Today';
+  if (isYesterday(d)) return 'Yesterday';
+  return format(d, 'EEE, MMM d');
+}
+
 export default function TodayPage() {
+  const [viewedDate, setViewedDate] = useState<string>(todayStr());
   const [state, setState] = useState<TodayState | null>(null);
   const [text, setText] = useState('');
   const [imageData, setImageData] = useState<string | null>(null);
   const [estimating, setEstimating] = useState(false);
   const [edit, setEdit] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  async function refresh() {
-    const r = await fetch('/api/meals');
+  const isViewingToday = viewedDate === todayStr();
+
+  async function refresh(date: string = viewedDate) {
+    const r = await fetch(`/api/meals?date=${date}`);
     const data = await r.json();
-    setState({ meals: data.meals, totals: data.totals, goals: data.goals });
+    setState({
+      today: data.today,
+      meals: data.meals,
+      totals: data.totals,
+      goals: data.goals,
+      weekly_avg: data.weekly_avg,
+      weekly_days_logged: data.weekly_days_logged,
+    });
   }
 
   useEffect(() => {
-    refresh();
-  }, []);
+    refresh(viewedDate);
+  }, [viewedDate]);
+
+  function goToDate(d: Date) {
+    setViewedDate(fmtDateStr(d));
+    setCalOpen(false);
+  }
 
   async function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -158,11 +209,18 @@ export default function TodayPage() {
               carbs: edit.carbs,
               fat: edit.fat,
               meal_type: edit.meal_type,
+              eaten_on: viewedDate,
             }),
           });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save');
-      toast.success(edit.id ? 'Meal updated' : 'Meal logged');
+      toast.success(
+        edit.id
+          ? 'Meal updated'
+          : isViewingToday
+          ? 'Meal logged'
+          : `Logged to ${dateLabel(viewedDate)}`
+      );
       setText('');
       setImageData(null);
       setEdit(null);
@@ -212,16 +270,69 @@ export default function TodayPage() {
 
   return (
     <div className="px-4 py-6 pb-60">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold tracking-tight">Today</h1>
-        <p className="text-sm text-muted-foreground">
-          {new Date().toLocaleDateString(undefined, {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-          })}
-        </p>
+      <div className="mb-5 flex items-start justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {dateLabel(viewedDate)}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {format(parseISO(viewedDate), 'EEEE, MMMM d, yyyy')}
+          </p>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() =>
+              setViewedDate(fmtDateStr(subDays(parseISO(viewedDate), 1)))
+            }
+            aria-label="Previous day"
+            className="h-8 w-8"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Popover open={calOpen} onOpenChange={setCalOpen}>
+            <PopoverTrigger
+              className={cn(
+                'inline-flex items-center justify-center rounded-md border border-input bg-background text-sm h-8 px-2.5 hover:bg-accent transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+              )}
+              aria-label="Pick a date"
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                mode="single"
+                selected={parseISO(viewedDate)}
+                onSelect={(d) => d && goToDate(d)}
+                disabled={(d) => d > new Date()}
+              />
+            </PopoverContent>
+          </Popover>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() =>
+              setViewedDate(fmtDateStr(addDays(parseISO(viewedDate), 1)))
+            }
+            disabled={isViewingToday}
+            aria-label="Next day"
+            className="h-8 w-8"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
+
+      {!isViewingToday && (
+        <button
+          onClick={() => setViewedDate(todayStr())}
+          className="mb-4 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          ← Jump to today
+        </button>
+      )}
 
       {state && (
         <>
@@ -229,6 +340,8 @@ export default function TodayPage() {
             label="Calories"
             consumed={state.totals.calories}
             goal={state.goals.calorie_goal}
+            weeklyAvg={state.weekly_avg.calories}
+            daysLogged={state.weekly_days_logged}
             unit="kcal"
           />
           <div className="grid grid-cols-3 gap-2 mt-3 mb-6">
@@ -236,6 +349,7 @@ export default function TodayPage() {
               label="Protein"
               consumed={state.totals.protein}
               goal={state.goals.protein_goal}
+              weeklyAvg={state.weekly_avg.protein}
               unit="g"
               accent="bg-chart-2"
             />
@@ -243,6 +357,7 @@ export default function TodayPage() {
               label="Carbs"
               consumed={state.totals.carbs}
               goal={state.goals.carbs_goal}
+              weeklyAvg={state.weekly_avg.carbs}
               unit="g"
               accent="bg-chart-3"
             />
@@ -250,6 +365,7 @@ export default function TodayPage() {
               label="Fat"
               consumed={state.totals.fat}
               goal={state.goals.fat_goal}
+              weeklyAvg={state.weekly_avg.fat}
               unit="g"
               accent="bg-chart-4"
             />
@@ -262,7 +378,7 @@ export default function TodayPage() {
           <Card className="border-dashed">
             <CardContent className="py-10 text-center">
               <p className="text-sm text-muted-foreground">
-                Nothing logged yet.
+                Nothing logged{isViewingToday ? ' yet' : ' for this day'}.
               </p>
               <p className="text-xs text-muted-foreground mt-1">
                 Describe what you ate or snap a label below.
@@ -304,10 +420,16 @@ export default function TodayPage() {
               }}
               onConfirm={confirmSave}
               saving={saving}
+              loggingTo={isViewingToday ? null : dateLabel(viewedDate)}
             />
           ) : (
             <Card className="shadow-md py-0">
               <CardContent className="p-2">
+                {!isViewingToday && (
+                  <div className="px-2 pt-1 pb-2 text-[11px] text-muted-foreground">
+                    Logging to <span className="font-medium text-foreground">{dateLabel(viewedDate)}</span>
+                  </div>
+                )}
                 {imageData && (
                   <div className="flex items-center gap-2 p-1 pb-2 border-b border-border mb-2">
                     <div className="relative">
@@ -447,12 +569,14 @@ function EstimatePreview({
   onCancel,
   onConfirm,
   saving,
+  loggingTo,
 }: {
   edit: EditState;
   onChange: (e: EditState) => void;
   onCancel: () => void;
   onConfirm: () => void;
   saving: boolean;
+  loggingTo: string | null;
 }) {
   return (
     <Card className="shadow-md py-0">
@@ -461,6 +585,11 @@ function EstimatePreview({
           <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
             {edit.id ? 'Edit meal' : 'Estimate — adjust if needed'}
           </Badge>
+          {loggingTo && !edit.id && (
+            <span className="text-[10px] text-muted-foreground">
+              for <span className="text-foreground font-medium">{loggingTo}</span>
+            </span>
+          )}
         </div>
         <Input
           value={edit.description}
@@ -556,11 +685,15 @@ function BigStatCard({
   label,
   consumed,
   goal,
+  weeklyAvg,
+  daysLogged,
   unit,
 }: {
   label: string;
   consumed: number;
   goal: number;
+  weeklyAvg: number;
+  daysLogged: number;
   unit: string;
 }) {
   const remaining = goal - consumed;
@@ -596,6 +729,18 @@ function BigStatCard({
           value={pct}
           className={cn('mt-3 h-2', over && '[&>div]:bg-destructive')}
         />
+        {daysLogged > 0 && (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            <span className="text-foreground font-medium tabular-nums">
+              {weeklyAvg}
+            </span>{' '}
+            {unit} 7-day avg
+            <span className="text-muted-foreground/70">
+              {' '}
+              · {daysLogged} day{daysLogged === 1 ? '' : 's'} logged
+            </span>
+          </p>
+        )}
       </CardContent>
     </Card>
   );
@@ -605,12 +750,14 @@ function SmallStatCard({
   label,
   consumed,
   goal,
+  weeklyAvg,
   unit,
   accent,
 }: {
   label: string;
   consumed: number;
   goal: number;
+  weeklyAvg: number;
   unit: string;
   accent: string;
 }) {
@@ -644,6 +791,9 @@ function SmallStatCard({
             style={{ width: `${pct}%` }}
           />
         </div>
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          avg <span className="text-foreground tabular-nums">{weeklyAvg}</span>
+        </p>
       </CardContent>
     </Card>
   );
