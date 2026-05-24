@@ -2,6 +2,25 @@ import { supabase } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
 
+const FIELDS = [
+  'chest_cm',
+  'belly_cm',
+  'right_arm_cm',
+  'left_arm_cm',
+  'right_leg_cm',
+  'left_leg_cm',
+] as const;
+
+type MeasurementInput = {
+  measured_on?: string;
+  chest_cm?: number | null;
+  belly_cm?: number | null;
+  right_arm_cm?: number | null;
+  left_arm_cm?: number | null;
+  right_leg_cm?: number | null;
+  left_leg_cm?: number | null;
+};
+
 export async function GET() {
   const { data, error } = await supabase
     .from('measurements')
@@ -13,41 +32,29 @@ export async function GET() {
   return Response.json(data ?? []);
 }
 
-type MeasurementInput = {
-  measured_on?: string;
-  arms_cm?: number | null;
-  chest_cm?: number | null;
-  hips_cm?: number | null;
-  belly_cm?: number | null;
-};
-
 export async function POST(request: Request) {
   try {
     const body: MeasurementInput = await request.json();
-    const { measured_on, arms_cm, chest_cm, hips_cm, belly_cm } = body;
-
-    const nums = [arms_cm, chest_cm, hips_cm, belly_cm];
-    const allEmpty = nums.every((v) => v == null || v === undefined);
+    const values = FIELDS.map((f) => body[f]);
+    const allEmpty = values.every((v) => v == null);
     if (allEmpty) {
       return Response.json(
         { error: 'enter at least one measurement' },
         { status: 400 }
       );
     }
-    for (const v of nums) {
+    for (const v of values) {
       if (v != null && (typeof v !== 'number' || v < 0 || v > 500)) {
         return Response.json({ error: 'invalid measurement' }, { status: 400 });
       }
     }
 
-    const payload: MeasurementInput = {
-      arms_cm: arms_cm ?? null,
-      chest_cm: chest_cm ?? null,
-      hips_cm: hips_cm ?? null,
-      belly_cm: belly_cm ?? null,
-    };
-    if (typeof measured_on === 'string' && measured_on) {
-      payload.measured_on = measured_on;
+    const payload: MeasurementInput = {};
+    for (const f of FIELDS) {
+      payload[f] = body[f] ?? null;
+    }
+    if (typeof body.measured_on === 'string' && body.measured_on) {
+      payload.measured_on = body.measured_on;
     }
 
     const { data, error } = await supabase

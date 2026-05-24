@@ -14,25 +14,28 @@ export async function GET() {
   return Response.json({
     calorie_goal: data.calorie_goal,
     protein_goal: data.protein_goal,
+    carbs_goal: data.carbs_goal ?? 250,
+    fat_goal: data.fat_goal ?? 70,
   });
 }
 
 export async function PUT(request: Request) {
   try {
-    const { calorie_goal, protein_goal } = await request.json();
-    if (
-      typeof calorie_goal !== 'number' ||
-      typeof protein_goal !== 'number' ||
-      calorie_goal < 0 ||
-      protein_goal < 0
-    ) {
-      return Response.json({ error: 'invalid goals' }, { status: 400 });
+    const body = await request.json();
+    const { calorie_goal, protein_goal, carbs_goal, fat_goal } = body;
+    const nums = { calorie_goal, protein_goal, carbs_goal, fat_goal };
+    for (const [k, v] of Object.entries(nums)) {
+      if (typeof v !== 'number' || v < 0) {
+        return Response.json({ error: `invalid ${k}` }, { status: 400 });
+      }
     }
     const { error } = await supabase
       .from('goals')
       .update({
         calorie_goal: Math.round(calorie_goal),
         protein_goal: Math.round(protein_goal),
+        carbs_goal: Math.round(carbs_goal),
+        fat_goal: Math.round(fat_goal),
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', 'me');

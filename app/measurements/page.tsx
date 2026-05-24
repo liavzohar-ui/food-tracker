@@ -15,10 +15,12 @@ import { format, parseISO } from 'date-fns';
 import type { Measurement } from '@/lib/types';
 
 const FIELDS = [
-  { key: 'arms_cm', label: 'Arms', color: '#10b981' },
   { key: 'chest_cm', label: 'Chest', color: '#3b82f6' },
-  { key: 'hips_cm', label: 'Hips', color: '#f59e0b' },
   { key: 'belly_cm', label: 'Belly', color: '#ef4444' },
+  { key: 'right_arm_cm', label: 'Right arm', color: '#10b981' },
+  { key: 'left_arm_cm', label: 'Left arm', color: '#14b8a6' },
+  { key: 'right_leg_cm', label: 'Right leg', color: '#f59e0b' },
+  { key: 'left_leg_cm', label: 'Left leg', color: '#d97706' },
 ] as const;
 
 type FieldKey = (typeof FIELDS)[number]['key'];
@@ -26,12 +28,10 @@ type FieldKey = (typeof FIELDS)[number]['key'];
 export default function MeasurementsPage() {
   const [rows, setRows] = useState<Measurement[]>([]);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [values, setValues] = useState<Record<FieldKey, string>>({
-    arms_cm: '',
-    chest_cm: '',
-    hips_cm: '',
-    belly_cm: '',
-  });
+  const initial = Object.fromEntries(
+    FIELDS.map((f) => [f.key, ''])
+  ) as Record<FieldKey, string>;
+  const [values, setValues] = useState<Record<FieldKey, string>>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,7 +75,7 @@ export default function MeasurementsPage() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed');
       }
-      setValues({ arms_cm: '', chest_cm: '', hips_cm: '', belly_cm: '' });
+      setValues(initial);
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed');
@@ -92,22 +92,24 @@ export default function MeasurementsPage() {
   const chartData = rows.map((r) => ({
     date: r.measured_on,
     label: format(parseISO(r.measured_on), 'MMM d'),
-    arms_cm: r.arms_cm != null ? Number(r.arms_cm) : null,
     chest_cm: r.chest_cm != null ? Number(r.chest_cm) : null,
-    hips_cm: r.hips_cm != null ? Number(r.hips_cm) : null,
     belly_cm: r.belly_cm != null ? Number(r.belly_cm) : null,
+    right_arm_cm: r.right_arm_cm != null ? Number(r.right_arm_cm) : null,
+    left_arm_cm: r.left_arm_cm != null ? Number(r.left_arm_cm) : null,
+    right_leg_cm: r.right_leg_cm != null ? Number(r.right_leg_cm) : null,
+    left_leg_cm: r.left_leg_cm != null ? Number(r.left_leg_cm) : null,
   }));
 
   return (
     <div className="px-4 py-6">
       <h1 className="text-2xl font-bold mb-1">Body Measurements</h1>
       <p className="text-sm text-zinc-500 mb-5">
-        Track arms, chest, hips, and belly in cm.
+        Track chest, belly, and right/left arms + legs in cm.
       </p>
 
       {chartData.length >= 2 && (
         <div className="bg-white rounded-2xl p-4 border border-zinc-100 mb-6">
-          <ResponsiveContainer width="100%" height={260}>
+          <ResponsiveContainer width="100%" height={280}>
             <LineChart
               data={chartData}
               margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
@@ -125,7 +127,7 @@ export default function MeasurementsPage() {
                 axisLine={false}
               />
               <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
               {FIELDS.map((f) => (
                 <Line
                   key={f.key}

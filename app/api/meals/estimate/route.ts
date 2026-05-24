@@ -1,43 +1,114 @@
 import { anthropic, MODEL } from '@/lib/anthropic';
+import { fetchRecentFoods } from '@/lib/foodLibrary';
 
 export const runtime = 'nodejs';
 
-const SYSTEM_PROMPT = `You are a nutrition analyzer. The user describes food they have eaten. Estimate the total calories and total grams of protein.
+const BASE_RULES = `You are a nutrition analyzer. The user describes food they have eaten (in text and/or by photo of a label or meal). Estimate the totals for calories, protein, carbs, and fat.
 
 Rules:
-- Anchor to standard nutritional references (USDA-style values per common serving).
-- If the user specifies brand or weight, use that. Otherwise assume a typical adult serving.
-- Sum across all items they mention. Account for added oil/butter/sauces if mentioned.
-- Be honest about uncertainty — round to sensible numbers (no false precision).
+- If the image contains a NUTRITION FACTS LABEL: read the per-serving values, then multiply by the number of servings the user describes (default 1 if unspecified).
+- If the image shows food (not a label): estimate portions visually.
+- If the user gives only text: anchor to standard nutritional references (USDA-style values per common serving).
+- If the user's text overlaps a food in their "FOOD HISTORY" below, prefer those numbers for consistency (the user has already validated them).
+- Sum across all items. Account for added oil/butter/sauces if mentioned.
+- Be honest about uncertainty — round to sensible numbers.
 - Output ONLY a valid JSON object. No prose, no markdown, no code fences.
 - Schema:
   {
-    "description": string (under 80 chars, summarizing what was eaten),
+    "description": string (under 80 chars summarizing what was eaten),
     "calories": integer (kcal),
     "protein": integer (grams),
-    "reasoning": string (under 200 chars, briefly explain the estimate — e.g. "180g cooked chicken breast ~165kcal/100g + 100g rice ~130kcal + butter ~30kcal")
+    "carbs": integer (grams),
+    "fat": integer (grams),
+    "reasoning": string (under 240 chars, brief breakdown including which food-history entries were used if any)
   }
-- If the input does not describe food at all, return {"description":"","calories":0,"protein":0,"reasoning":""}
+- If the input does not describe food at all, return {"description":"","calories":0,"protein":0,"carbs":0,"fat":0,"reasoning":""}`;
 
-Examples:
-Input: "2 scrambled eggs and a slice of buttered toast"
-Output: {"description":"2 scrambled eggs, buttered toast","calories":340,"protein":15,"reasoning":"2 large eggs ~150kcal/13g protein, white bread slice ~80kcal/3g, butter ~70kcal, scrambled w/oil ~40kcal"}
+type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 
-Input: "chicken breast 200g with rice and broccoli"
-Output: {"description":"200g chicken breast, rice, broccoli","calories":540,"protein":50,"reasoning":"200g cooked chicken breast ~330kcal/62g protein, ~150g cooked white rice ~195kcal/4g, broccoli ~15kcal"}`;
+type ContentBlock =
+  | { type: 'text'; text: string }
+  | {
+      type: 'image';
+      source: { type: 'base64'; media_type: ImageMediaType; data: string };
+    };
+
+function buildHistoryBlock(
+  foods: { description: string; calories: number; protein: number; carbs: number | null; fat: number | null }[]
+): string {
+  if (!foods.length) return '';
+  const lines = foods.map(
+    (f) =>
+      `- ${f.description}: ${f.calories}kcal, ${f.protein}g protein${
+        f.carbs != null ? `, ${f.carbs}g carbs` : ''
+      }${f.fat != null ? `, ${f.fat}g fat` : ''}`
+  );
+  return `\n\nFOOD HISTORY (user's previously-saved entries — reuse these numbers when relevant):\n${lines.join('\n')}`;
+}
+
+const ALLOWED_IMAGE_TYPES: ImageMediaType[] = [
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+];
+
+function extractDataUrl(image: string): {
+  mediaType: ImageMediaType;
+  base64: string;
+} | null {
+  const m = image.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+  if (!m) return null;
+  const mt = m[1] as ImageMediaType;
+  if (!ALLOWED_IMAGE_TYPES.includes(mt)) return null;
+  return { mediaType: mt, base64: m[2] };
+}
 
 export async function POST(request: Request) {
   try {
-    const { text } = await request.json();
-    if (!text || typeof text !== 'string' || !text.trim()) {
-      return Response.json({ error: 'text is required' }, { status: 400 });
+    const body = await request.json();
+    const text: string = typeof body.text === 'string' ? body.text.trim() : '';
+    const image: string | null = typeof body.image === 'string' ? body.image : null;
+
+    if (!text && !image) {
+      return Response.json(
+        { error: 'text or image is required' },
+        { status: 400 }
+      );
+    }
+
+    const foods = await fetchRecentFoods(40);
+    const systemPrompt = BASE_RULES + buildHistoryBlock(foods);
+
+    const content: ContentBlock[] = [];
+    if (image) {
+      const parsed = extractDataUrl(image);
+      if (!parsed) {
+        return Response.json({ error: 'invalid image data' }, { status: 400 });
+      }
+      content.push({
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: parsed.mediaType,
+          data: parsed.base64,
+        },
+      });
+    }
+    if (text) {
+      content.push({ type: 'text', text });
+    } else if (image) {
+      content.push({
+        type: 'text',
+        text: 'Estimate calories and macros from this image.',
+      });
     }
 
     const msg = await anthropic.messages.create({
       model: MODEL,
-      max_tokens: 400,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: text }],
+      max_tokens: 500,
+      system: systemPrompt,
+      messages: [{ role: 'user', content }],
     });
 
     const raw = msg.content
@@ -53,6 +124,8 @@ export async function POST(request: Request) {
       description: string;
       calories: number;
       protein: number;
+      carbs: number;
+      fat: number;
       reasoning?: string;
     };
     try {
@@ -75,7 +148,11 @@ export async function POST(request: Request) {
       );
     }
 
-    if (parsed.calories === 0 && parsed.protein === 0 && !parsed.description) {
+    if (
+      parsed.calories === 0 &&
+      parsed.protein === 0 &&
+      !parsed.description
+    ) {
       return Response.json(
         { error: "That doesn't look like food — try describing what you ate." },
         { status: 422 }
@@ -83,9 +160,11 @@ export async function POST(request: Request) {
     }
 
     return Response.json({
-      description: parsed.description || text,
+      description: parsed.description || text || 'Photo-logged meal',
       calories: Math.max(0, Math.round(parsed.calories)),
       protein: Math.max(0, Math.round(parsed.protein)),
+      carbs: Math.max(0, Math.round(parsed.carbs ?? 0)),
+      fat: Math.max(0, Math.round(parsed.fat ?? 0)),
       reasoning: parsed.reasoning || '',
     });
   } catch (err) {

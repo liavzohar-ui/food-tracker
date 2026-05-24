@@ -12,6 +12,7 @@ const tabs = [
 
 export default function BottomNav() {
   const pathname = usePathname();
+  if (pathname === '/login') return null;
   return (
     <nav className="fixed bottom-0 inset-x-0 z-10 border-t border-zinc-200 bg-white/95 backdrop-blur safe-bottom">
       <div className="mx-auto max-w-2xl grid grid-cols-4">
